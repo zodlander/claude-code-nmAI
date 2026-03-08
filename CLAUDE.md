@@ -141,16 +141,112 @@ When a Tool fails or an error occurs:
 
 ## 📊 Data Schemas
 
-<!-- Define JSON schemas here once Discovery is complete -->
+### Input: Game State (received from server each round)
+
+```json
+{
+  "type": "game_state",
+  "round": 42,
+  "max_rounds": 300,
+  "grid": {
+    "width": 16,
+    "height": 12,
+    "walls": [[1,1], [1,2], [3,1]]
+  },
+  "bots": [
+    {"id": 0, "position": [3, 7], "inventory": ["milk"]},
+    {"id": 1, "position": [5, 3], "inventory": []},
+    {"id": 2, "position": [10, 7], "inventory": ["bread", "eggs"]}
+  ],
+  "items": [
+    {"id": "item_0", "type": "milk", "position": [2, 1]},
+    {"id": "item_1", "type": "bread", "position": [4, 1]}
+  ],
+  "orders": [
+    {
+      "id": "order_0",
+      "items_required": ["milk", "bread", "eggs"],
+      "items_delivered": ["milk"],
+      "complete": false,
+      "status": "active"
+    },
+    {
+      "id": "order_1",
+      "items_required": ["cheese", "butter"],
+      "items_delivered": [],
+      "complete": false,
+      "status": "preview"
+    }
+  ],
+  "drop_off": [1, 10],
+  "drop_off_zones": [[1, 10], [8, 10], [15, 10]],
+  "score": 12
+}
+```
+
+### Input: Game Over (final message)
+
+```json
+{
+  "type": "game_over",
+  "score": 42,
+  "items": 15,
+  "orders": 3
+}
+```
+
+### Output: Bot Actions (sent to server each round)
+
+```json
+{
+  "actions": [
+    {"bot": 0, "action": "move_up"},
+    {"bot": 1, "action": "pick_up", "item_id": "item_3"},
+    {"bot": 2, "action": "drop_off"}
+  ]
+}
+```
+
+### Valid Actions
+- `move_up`, `move_down`, `move_left`, `move_right` — move 1 tile
+- `pick_up` — requires `item_id`, bot must be adjacent (Manhattan dist 1) to item
+- `drop_off` — bot must be on a drop-off cell
+- `wait` — do nothing (invalid actions become wait)
+
+### Coordinate System
+- Origin `(0, 0)` = top-left corner
+- X increases right, Y increases down
 
 ## 🔒 Behavioral Rules
 
-<!-- Define system behavioral rules here -->
+1. **No duplicate item targeting** — Two bots must never target the same item
+2. **Pre-pick preview order items** — Bots should pick up items for the preview order while the active order is being fulfilled
+3. **Bots must never block each other** — Plan paths to avoid same-tile collisions (except spawn)
+4. **Prioritize order completion bonus (+5)** — Completing an entire order gives +5 bonus vs +1 per item delivered individually
+5. **Max 3 items per bot inventory** — Never attempt pickup with full inventory
+6. **Respond within 2 seconds** — Every round response must arrive within 2s or game disconnects
+7. **Handle game_over cleanly** — Exit the WebSocket loop on receiving game_over message
+8. **Sequential orders only** — Can only deliver items for the active order; preview items stay in inventory until their order activates
 
 ## 🏛️ Architectural Invariants
 
-<!-- Define architectural invariants here -->
+1. **Stateless per round** — Each decision is made from the full game state; no hidden state needed
+2. **Deterministic logic only** — No randomness in decision-making; same state → same actions
+3. **Pathfinding must respect walls** — All movement paths must route around `grid.walls`
+4. **Collision avoidance is mandatory** — No two bots may occupy the same tile (except spawn)
+5. **Drop-off only on drop-off cells** — `drop_off` action only valid when bot position matches a `drop_off_zones` entry
+6. **Pickup only when adjacent** — Manhattan distance must be exactly 1 to the item's shelf position
+
+### Difficulty Scaling
+
+| Level | Bots | Rounds | Time | Drop-offs | Notes |
+|-------|------|--------|------|-----------|-------|
+| Easy | 1 | 300 | 120s | 1 | Solo pathfinding |
+| Medium | 3 | 300 | 120s | 1 | Team coordination |
+| Hard | 5 | 300 | 120s | 1 | Multi-agent planning |
+| Expert | 10 | 300 | 120s | 1 | Swarm management |
+| Nightmare | 20 | 500 | 300s | 3 | 21 item types |
 
 ## 📋 Maintenance Log
 
-<!-- Track production changes and maintenance here -->
+- **2026-03-08** — Project initialized with B.L.A.S.T. framework. Data schemas defined from official docs at app.ainm.no/docs/game.
